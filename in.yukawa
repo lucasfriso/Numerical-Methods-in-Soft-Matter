@@ -1,0 +1,75 @@
+units lj
+dimension 3
+atom_style atomic
+boundary p p p
+
+
+variable N equal 200
+
+variable eta index 0.12
+
+variable invk index 0.3
+
+variable kappa equal "1.0/v_invk"
+
+variable L     equal "(PI*v_N/(6*v_eta))^(1/3)"
+variable A     equal "81*exp(v_kappa)"
+
+
+variable rc index 3.7
+
+region simbox block 0 ${L} 0 ${L} 0 ${L}
+
+create_box 1 simbox
+
+mass 1 1.0
+
+create_atoms 1 random ${N} 42 simbox overlap 1.0 maxtry 5000
+
+pair_style yukawa ${kappa} ${rc}
+pair_coeff 1 1 ${A}
+
+pair_modify shift yes
+
+neighbor 0.3 bin
+neigh_modify every 1 delay 0 check yes
+
+minimize 1.0e-4 1.0e-6 500 5000
+velocity all create 1.0 42 dist gaussian mom yes rot no
+
+#---thermalization
+fix          therm all temp/rescale 10 1.0 1.0 0.02 1.0
+fix          1 all nve
+timestep     0.002
+thermo       250
+thermo_style custom step temp pe ke etotal
+run          2000
+unfix        therm
+
+# ---equilibration
+reset_timestep 0
+compute      rdf_eq all rdf 150
+fix          f_rdf_eq all ave/time 10 500 5000 c_rdf_eq[*] file rdf_eq_${eta}_invk${invk}.dat mode vector
+run          60000
+uncompute   rdf_eq
+unfix        f_rdf_eq
+
+
+#--- production
+reset_timestep 0
+compute      rdf_prod all rdf 150
+fix          f_rdf_prod all ave/time 10 2000 20000 c_rdf_prod[*] file rdf_prod_${eta}_invk${invk}.dat mode vector
+
+compute      msd_prod all msd com yes
+fix          f_msd_prod all ave/time 10 1 10 c_msd_prod[4] file msd_prod_${eta}_invk${invk}.dat
+
+dump         snap all custom 10000 dump_${eta}_invk${invk}.lammpstrj id x y z
+run          200000
+
+
+
+
+
+
+
+
